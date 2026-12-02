@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>S2 vs H3 vs A5</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
+  <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/h3-js@4.4.0/dist/h3-js.umd.js"></script>
+  <script src="https://unpkg.com/a5-js@1.0.0/dist/a5.umd.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overflow: hidden;
+      background: #0f172a;
+    }
+
+    #map { width: 100vw; height: 100vh; }
+
+    .panel {
+      position: absolute;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(100, 116, 139, 0.25);
+      border-radius: 10px;
+      color: #e2e8f0;
+      z-index: 10;
+    }
+
+    .c-s2 { color: #60a5fa; }
+    .c-h3 { color: #fbbf24; }
+    .c-a5 { color: #4ade80; }
+    .c-muted { color: #64748b; }
+    strong { color: #e2e8f0; }
+
+    /* ---- Header ---- */
+    #header {
+      top: 12px;
+      left: 12px;
+      padding: 16px 20px;
+      width: 400px;
+      max-height: calc(100vh - 110px);
+      overflow-y: auto;
+    }
+
+    #header .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    #header h1 {
+      font-size: 17px;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: -0.01em;
+    }
+
+    .toggle-btn {
+      background: none;
+      border: none;
+      color: #64748b;
+      font-size: 20px;
+      cursor: pointer;
+      padding: 0 2px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .toggle-btn:hover { color: #94a3b8; }
+
+    #header-body { margin-top: 10px; }
+    #header-body.collapsed { display: none; }
+
+    #header p {
+      font-size: 12.5px;
+      color: #94a3b8;
+      line-height: 1.6;
+    }
+
+    #header details {
+      margin-top: 12px;
+      border-top: 1px solid rgba(100, 116, 139, 0.2);
+      padding-top: 10px;
+    }
+
+    #header summary {
+      font-size: 12px;
+      font-weight: 600;
+      color: #94a3b8;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    #header summary:hover { color: #cbd5e1; }
+
+    #header details ul {
+      margin-top: 8px;
+      padding-left: 16px;
+    }
+
+    #header details li {
+      font-size: 12px;
+      color: #94a3b8;
+      line-height: 1.6;
+      margin-bottom: 4px;
+    }
+
+    table.compare {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+
+    table.compare th, table.compare td {
+      text-align: left;
+      padding: 4px 4px;
+      border-bottom: 1px solid rgba(100, 116, 139, 0.15);
+      vertical-align: top;
+      line-height: 1.35;
+    }
+
+    table.compare th { font-weight: 700; font-size: 12px; }
+    table.compare td:first-child { color: #64748b; font-weight: 600; white-space: nowrap; }
+    .yes { color: #4ade80; }
+    .no { color: #f87171; }
+
+    /* ---- Controls ---- */
+    #controls {
+      top: 12px;
+      right: 56px;
+      padding: 12px 14px;
+      width: 236px;
+    }
+
+    .ctl-label {
+      font-size: 9.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+
+    .seg {
+      display: flex;
+      border: 1px solid rgba(100, 116, 139, 0.3);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .seg button {
+      flex: 1;
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 0;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .seg button + button { border-left: 1px solid rgba(100, 116, 139, 0.3); }
+    .seg button:hover { background: rgba(100, 116, 139, 0.15); }
+    .seg button.active { background: rgba(100, 116, 139, 0.3); color: #f8fafc; }
+    .seg button.active[data-g="s2"] { background: rgba(96, 165, 250, 0.25); color: #93c5fd; }
+    .seg button.active[data-g="h3"] { background: rgba(251, 191, 36, 0.22); color: #fcd34d; }
+    .seg button.active[data-g="a5"] { background: rgba(74, 222, 128, 0.2); color: #86efac; }
+
+    .ctl-block {
+      border-top: 1px solid rgba(100, 116, 139, 0.15);
+      margin-top: 10px;
+      padding-top: 10px;
+    }
+
+    .res-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .res-btn {
+      background: rgba(100, 116, 139, 0.2);
+      color: #cbd5e1;
+      border: 1px solid rgba(100, 116, 139, 0.3);
+      border-radius: 6px;
+      width: 28px;
+      height: 26px;
+      font-size: 15px;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .res-btn:hover { background: rgba(100, 116, 139, 0.35); }
+
+    #res-offset {
+      flex: 1;
+      text-align: center;
+      font-size: 12px;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    #res-list {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #94a3b8;
+      font-family: 'SF Mono', 'Fira Code', ui-monospace, Menlo, monospace;
+      line-height: 1.6;
+    }
+
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #94a3b8;
+      cursor: pointer;
+      user-select: none;
+      margin-top: 4px;
+    }
+
+    .check input { accent-color: #60a5fa; margin: 0; }
+
+    #area-legend {
+      margin: 6px 0 2px;
+      display: none;
+    }
+
+    #area-legend.show { display: block; }
+
+    .grad {
+      height: 8px;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #3b82f6, #94a3b8 50%, #ef4444);
+    }
+
+    .grad-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #64748b;
+      margin-top: 2px;
+    }
+
+    select {
+      width: 100%;
+      background: rgba(30, 41, 59, 0.9);
+      color: #cbd5e1;
+      border: 1px solid rgba(100, 116, 139, 0.3);
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 12px;
+      font-family: inherit;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: #64748b;
+      line-height: 1.45;
+      margin-top: 8px;
+    }
+
+    .tour-btn {
+      background: rgba(96, 165, 250, 0.15);
+      color: #93c5fd;
+      border: 1px solid rgba(96, 165, 250, 0.3);
+      border-radius: 6px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      transition: background 0.15s, border-color 0.15s;
+      margin-top: 10px;
+    }
+
+    .tour-btn:hover {
+      background: rgba(96, 165, 250, 0.25);
+      border-color: rgba(96, 165, 250, 0.5);
+    }
+
+    /* ---- Inspector ---- */
+    #inspector {
+      right: 56px;
+      top: 340px;
+      width: 290px;
+      padding: 14px 16px;
+      display: none;
+      max-height: calc(100vh - 440px);
+      min-height: 120px;
+      overflow-y: auto;
+    }
+
+    #inspector .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    #inspector h2 {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .insp-id {
+      font-family: 'SF Mono', 'Fira Code', ui-monospace, Menlo, monospace;
+      font-size: 11px;
+      color: #94a3b8;
+      margin-top: 4px;
+      word-break: break-all;
+      line-height: 1.5;
+    }
+
+    .insp-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+
+    .depth-btn {
+      background: rgba(100, 116, 139, 0.2);
+      color: #94a3b8;
+      border: 1px solid rgba(100, 116, 139, 0.3);
+      border-radius: 5px;
+      padding: 2px 9px;
+      font-size: 11.5px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .depth-btn.active { background: rgba(226, 232, 240, 0.2); color: #f8fafc; }
+
+    .meter { margin-top: 10px; }
+
+    .meter-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: #94a3b8;
+      margin-bottom: 3px;
+    }
+
+    .meter-top b {
+      color: #f8fafc;
+      font-family: 'SF Mono', 'Fira Code', ui-monospace, Menlo, monospace;
+    }
+
+    .meter-bar {
+      height: 6px;
+      background: rgba(100, 116, 139, 0.25);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .meter-fill { height: 100%; border-radius: 3px; transition: width 0.3s; }
+
+    .insp-note {
+      font-size: 11.5px;
+      color: #94a3b8;
+      line-height: 1.5;
+      margin-top: 10px;
+    }
+
+    /* ---- Tour ---- */
+    #tour-popup {
+      bottom: 96px;
+      left: 12px;
+      width: 400px;
+      padding: 18px 22px;
+      display: none;
+      max-height: calc(100vh - 120px);
+      overflow-y: auto;
+    }
+
+    #tour-popup .tour-step {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+
+    #tour-popup h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 8px;
+    }
+
+    #tour-body p, #tour-body li {
+      font-size: 13px;
+      line-height: 1.55;
+      color: #cbd5e1;
+    }
+
+    #tour-body p + p, #tour-body ul + p { margin-top: 8px; }
+    #tour-body ul { padding-left: 18px; margin-top: 6px; }
+    #tour-body li + li { margin-top: 4px; }
+
+    .tour-nav {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .tour-nav-btn {
+      background: rgba(100, 116, 139, 0.2);
+      color: #94a3b8;
+      border: 1px solid rgba(100, 116, 139, 0.25);
+      border-radius: 6px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .tour-nav-btn:hover { background: rgba(100, 116, 139, 0.35); }
+
+    .tour-nav-primary {
+      background: rgba(96, 165, 250, 0.2);
+      color: #93c5fd;
+      border-color: rgba(96, 165, 250, 0.3);
+    }
+
+    .tour-nav-primary:hover { background: rgba(96, 165, 250, 0.35); }
+
+    /* ---- Info bar ---- */
+    #info {
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+
+    .stat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+
+    .stat-label {
+      font-size: 9.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #64748b;
+      white-space: nowrap;
+    }
+
+    .stat-value {
+      font-size: 13px;
+      font-weight: 700;
+      font-family: 'SF Mono', 'Fira Code', ui-monospace, Menlo, monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stat-sub {
+      font-size: 10.5px;
+      color: #94a3b8;
+      font-family: 'SF Mono', 'Fira Code', ui-monospace, Menlo, monospace;
+      white-space: nowrap;
+    }
+
+    .attribution {
+      font-size: 9px;
+      color: #475569;
+      margin-left: auto;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .attribution a { color: #64748b; }
+
+    /* ---- Responsive ---- */
+    @media (max-width: 900px) {
+      #inspector { top: auto; bottom: 84px; max-height: 46vh; }
+    }
+
+    @media (max-width: 640px) {
+      #header {
+        width: auto;
+        right: 56px;
+        padding: 12px 16px;
+        max-height: 55vh;
+      }
+
+      #header h1 { font-size: 15px; }
+
+      #controls {
+        top: auto;
+        right: 12px;
+        bottom: 84px;
+        width: 200px;
+        padding: 10px 12px;
+      }
+
+      #controls .hint, #controls .basemap-block { display: none; }
+
+      #inspector {
+        left: 12px;
+        right: 12px;
+        width: auto;
+        bottom: 84px;
+        z-index: 11;
+      }
+
+      #tour-popup {
+        width: auto;
+        right: 12px;
+        bottom: 84px;
+        max-height: 50vh;
+        z-index: 12;
+      }
+
+      #info { gap: 12px; padding: 8px 12px; }
+      .stat-sub, .attribution, .stat-pos { display: none; }
+      .stat-value { font-size: 11.5px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Header -->
+  <div id="header" class="panel">
+    <div class="top-row">
+      <h1>S2 vs H3 vs A5</h1>
+      <button class="toggle-btn" id="toggle-header" title="Collapse">&minus;</button>
+    </div>
+    <div id="header-body">
+      <p>
+        Three discrete global grids that cut the Earth into cells with integer IDs:
+        <strong class="c-s2">S2</strong> (squares from a cube),
+        <strong class="c-h3">H3</strong> (hexagons from an icosahedron), and
+        <strong class="c-a5">A5</strong> (pentagons from a dodecahedron).
+        Resolution follows the zoom so cells stay a similar size on screen.
+        Click any cell to see whether its children actually fit inside it.
+      </p>
+      <details>
+        <summary>Side-by-side comparison</summary>
+        <table class="compare">
+          <tr><th></th><th class="c-s2">S2</th><th class="c-h3">H3</th><th class="c-a5">A5</th></tr>
+          <tr><td>Cell shape</td><td>Quad</td><td>Hexagon, plus 12 pentagons</td><td>Pentagon</td></tr>
+          <tr><td>Base solid</td><td>Cube</td><td>Icosahedron</td><td>Dodecahedron</td></tr>
+          <tr><td>Children</td><td>4</td><td>7</td><td>4 (5 at res 0)</td></tr>
+          <tr><td>Exact nesting</td><td class="yes">Yes</td><td class="no">No, ~7% of a child spills out</td><td class="no">No, ~37% spills out</td></tr>
+          <tr><td>Equal area</td><td class="no">No, ~2&times; range</td><td class="no">No, ~2&times; range</td><td class="yes">Yes, exactly</td></tr>
+          <tr><td>Neighbors</td><td>4 edge + 4 corner</td><td>6, all equidistant</td><td>Irregular</td></tr>
+          <tr><td>Levels</td><td>31 (0 to 30)</td><td>16 (0 to 15)</td><td>31 (0 to 30)</td></tr>
+          <tr><td>Finest cell</td><td>~1 cm&sup2;</td><td>~1 m&sup2;</td><td>&lt;30 mm&sup2;</td></tr>
+          <tr><td>ID order</td><td>Hilbert curve</td><td>Base cell + digits</td><td>Space-filling curve</td></tr>
+        </table>
+      </details>
+      <details>
+        <summary>Congruent vs non-congruent hierarchies</summary>
+        <ul>
+          <li>A grid hierarchy is <em>congruent</em> when every cell is exactly the union of its children. Then you can aggregate level by level (sum children into parents) and get the same answer as re-binning the raw data at the coarser level.</li>
+          <li><strong class="c-s2">S2</strong> has this property because each quadtree split cuts a cell along lines that are already its edges.</li>
+          <li><strong class="c-h3">H3</strong> and <strong class="c-a5">A5</strong> do not: no hexagon is a union of smaller hexagons, and these pentagons don't split into 4 smaller copies of themselves. Their parent IDs are a <em>logical</em> grouping, so a point's cell's parent is not always the coarser cell the point falls in.</li>
+          <li>The workaround for H3 and A5 is to re-bin source data at each resolution instead of rolling children up into parents.</li>
+        </ul>
+      </details>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div id="controls" class="panel">
+    <div class="ctl-label">Grid</div>
+    <div class="seg" id="grid-seg">
+      <button data-g="s2">S2</button>
+      <button data-g="h3">H3</button>
+      <button data-g="a5">A5</button>
+      <button data-g="all">All</button>
+    </div>
+
+    <div class="ctl-block">
+      <div class="ctl-label">Resolution</div>
+      <div class="res-row">
+        <button class="res-btn" id="res-minus" title="Coarser cells">&minus;</button>
+        <span id="res-offset">Auto</span>
+        <button class="res-btn" id="res-plus" title="Finer cells">+</button>
+      </div>
+      <div id="res-list"></div>
+    </div>
+
+    <div class="ctl-block">
+      <label class="check"><input type="checkbox" id="area-toggle"> Color cells by area</label>
+      <div id="area-legend">
+        <div class="grad"></div>
+        <div class="grad-labels"><span>0.6&times; avg</span><span>1&times;</span><span>1.6&times;</span></div>
+      </div>
+      <label class="check"><input type="checkbox" id="globe-toggle"> 3D globe view</label>
+    </div>
+
+    <div class="ctl-block basemap-block">
+      <div class="ctl-label">Basemap</div>
+      <select id="basemap-select">
+        <option value="dark">Dark gray</option>
+        <option value="imagery">Satellite imagery</option>
+      </select>
+    </div>
+
+    <button id="tour-btn" class="tour-btn">Take a Tour</button>
+    <div class="hint">Click a cell to inspect its children.</div>
+  </div>
+
+  <!-- Inspector -->
+  <div id="inspector" class="panel">
+    <div class="top-row">
+      <h2 id="insp-title"></h2>
+      <button class="toggle-btn" id="insp-close" title="Close">&times;</button>
+    </div>
+    <div class="insp-id" id="insp-id"></div>
+    <div class="seg" id="insp-seg" style="margin-top:10px">
+      <button data-g="s2">S2</button>
+      <button data-g="h3">H3</button>
+      <button data-g="a5">A5</button>
+    </div>
+    <div class="insp-row">
+      Descendants shown:
+      <button class="depth-btn" data-d="1">1 level</button>
+      <button class="depth-btn" data-d="2">2</button>
+      <button class="depth-btn" data-d="3">3</button>
+    </div>
+    <div class="meter">
+      <div class="meter-top"><span>Descendant area inside the parent</span><b id="m1-val">--</b></div>
+      <div class="meter-bar"><div class="meter-fill" id="m1-fill"></div></div>
+    </div>
+    <div class="meter">
+      <div class="meter-top"><span>Parent area covered by its descendants</span><b id="m2-val">--</b></div>
+      <div class="meter-bar"><div class="meter-fill" id="m2-fill"></div></div>
+    </div>
+    <div class="insp-note" id="insp-note"></div>
+  </div>
+
+  <!-- Tour -->
+  <div id="tour-popup" class="panel">
+    <div class="tour-step" id="tour-step"></div>
+    <h2 id="tour-title"></h2>
+    <div id="tour-body"></div>
+    <div class="tour-nav">
+      <button id="tour-prev" class="tour-nav-btn">Back</button>
+      <button id="tour-next" class="tour-nav-btn tour-nav-primary">Next</button>
+      <button id="tour-end" class="tour-nav-btn">End Tour</button>
+    </div>
+  </div>
+
+  <!-- Info bar -->
+  <div id="info" class="panel">
+    <div class="stat" id="stat-s2">
+      <span class="stat-label">S2 cell</span>
+      <span class="stat-value c-s2" id="v-s2">--</span>
+      <span class="stat-sub" id="v-s2-sub"></span>
+    </div>
+    <div class="stat" id="stat-h3">
+      <span class="stat-label">H3 cell</span>
+      <span class="stat-value c-h3" id="v-h3">--</span>
+      <span class="stat-sub" id="v-h3-sub"></span>
+    </div>
+    <div class="stat" id="stat-a5">
+      <span class="stat-label">A5 cell</span>
+      <span class="stat-value c-a5" id="v-a5">--</span>
+      <span class="stat-sub" id="v-a5-sub"></span>
+    </div>
+    <div class="stat stat-pos">
+      <span class="stat-label">Position</span>
+      <span class="stat-value" id="v-pos" style="color:#cbd5e1">--</span>
+    </div>
+    <div class="attribution">
+      Basemap &copy; <a href="https://www.esri.com/en-us/legal/terms/full-master-agreement" target="_blank" rel="noopener">Esri</a>
+      &middot; <a href="https://h3geo.org" target="_blank" rel="noopener">H3</a>
+      &middot; <a href="https://a5geo.org" target="_blank" rel="noopener">A5</a>
+      &middot; <a href="http://s2geometry.io" target="_blank" rel="noopener">S2</a>
+    </div>
+  </div>
+
+  <script>
+    var D2R = Math.PI / 180;
+    var R2D = 180 / Math.PI;
+    var EARTH_R = 6371007.2;
+    var EARTH_AREA = 4 * Math.PI * EARTH_R * EARTH_R;
+
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+    function wrapLng(l) { return ((l + 180) % 360 + 360) % 360 - 180; }
+
+    function llToXYZ(lng, lat) {
+      var phi = lat * D2R, th = lng * D2R, c = Math.cos(phi);
+      return [c * Math.cos(th), c * Math.sin(th), Math.sin(phi)];
+    }
+
+    function xyzToLL(p) {
+      var r = Math.hypot(p[0], p[1], p[2]);
+      return [Math.atan2(p[1], p[0]) * R2D, Math.asin(p[2] / r) * R2D];
+    }
+
+    function normalize(p) {
+      var r = Math.hypot(p[0], p[1], p[2]);
+      return [p[0] / r, p[1] / r, p[2] / r];
+    }
+
+    // Densify a ring along great circles so long edges curve correctly on the map.
+    function densifyGC(ring, maxDeg) {
+      var out = [];
+      for (var i = 0; i < ring.length; i++) {
+        var a = ring[i], b = ring[(i + 1) % ring.length];
+        out.push(a);
+        var pa = llToXYZ(a[0], a[1]), pb = llToXYZ(b[0], b[1]);
+        var dot = clamp(pa[0] * pb[0] + pa[1] * pb[1] + pa[2] * pb[2], -1, 1);
+        var n = Math.ceil(Math.acos(dot) * R2D / maxDeg);
+        for (var k = 1; k < n; k++) {
+          var t = k / n;
+          out.push(xyzToLL(normalize([
+            pa[0] + (pb[0] - pa[0]) * t,
+            pa[1] + (pb[1] - pa[1]) * t,
+            pa[2] + (pb[2] - pa[2]) * t
+          ])));
+        }
+      }
+      return out;
+    }
+
+    // Area of a spherical triangle (unit sphere) via the Van Oosterom/Strackee formula.
+    function triArea(a, b, c) {
+      var cross = [b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]];
+      var num = Math.abs(a[0] * cross[0] + a[1] * cross[1] + a[2] * cross[2]);
+      var den = 1 + (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) + (b[0] * c[0] + b[1] * c[1] + b[2] * c[2]) + (c[0] * a[0] + c[1] * a[1] + c[2] * a[2]);
+      return 2 * Math.atan2(num, den);
+    }
+
+    // Turn a cell ring into a GeoJSON ring: unwrap across the antimeridian,
+    // close rings that encircle a pole, and shift near a reference longitude.
+    function toPolygonRing(ring, refLng) {
+      var out = [[ring[0][0], ring[0][1]]];
+      var latSum = ring[0][1];
+      for (var i = 1; i < ring.length; i++) {
+        var l = ring[i][0], prev = out[i - 1][0];
+        while (l - prev > 180) l -= 360;
+        while (l - prev < -180) l += 360;
+        out.push([l, ring[i][1]]);
+        latSum += ring[i][1];
+      }
+      var last = out[out.length - 1][0];
+      var close = ring[0][0];
+      while (close - last > 180) close -= 360;
+      while (close - last < -180) close += 360;
+      if (Math.abs(close - out[0][0]) > 180) {
+        var poleLat = latSum > 0 ? 85.06 : -85.06;
+        out.push([close, ring[0][1]]);
+        out.push([close, poleLat]);
+        out.push([out[0][0], poleLat]);
+      }
+      var mn = Infinity, mx = -Infinity;
+      for (var j = 0; j < out.length; j++) { mn = Math.min(mn, out[j][0]); mx = Math.max(mx, out[j][0]); }
+      var shift = Math.round((refLng - (mn + mx) / 2) / 360) * 360;
+      if (shift) for (var k = 0; k < out.length; k++) out[k][0] += shift;
+      out.push([out[0][0], out[0][1]]);
+      return out;
+    }
+
+    function stripClosing(ring) {
+      var a = ring[0], b = ring[ring.length - 1];
+      if (ring.length > 1 && a[0] === b[0] && a[1] === b[1]) return ring.slice(0, -1);
+      return ring;
+    }
+
+    // ---- S2 BEGIN ----
+    // A minimal S2 implementation: face/IJ cells with the quadratic projection,
+    // Hilbert-curve cell keys, exact corners, and exact spherical area.
+    var S2 = (function () {
+      function faceOf(p) {
+        var ax = Math.abs(p[0]), ay = Math.abs(p[1]), az = Math.abs(p[2]);
+        var f = ax > ay ? (ax > az ? 0 : 2) : (ay > az ? 1 : 2);
+        if (p[f] < 0) f += 3;
+        return f;
+      }
+
+      function xyzToUV(f, p) {
+        var x = p[0], y = p[1], z = p[2];
+        switch (f) {
+          case 0: return [y / x, z / x];
+          case 1: return [-x / y, z / y];
+          case 2: return [-x / z, -y / z];
+          case 3: return [z / x, y / x];
+          case 4: return [z / y, -x / y];
+          default: return [-y / z, -x / z];
+        }
+      }
+
+      function uvToXYZ(f, u, v) {
+        switch (f) {
+          case 0: return [1, u, v];
+          case 1: return [-u, 1, v];
+          case 2: return [-u, -v, 1];
+          case 3: return [-1, -v, -u];
+          case 4: return [v, -1, -u];
+          default: return [v, u, -1];
+        }
+      }
+
+      function uvToST(u) { return u >= 0 ? 0.5 * Math.sqrt(1 + 3 * u) : 1 - 0.5 * Math.sqrt(1 - 3 * u); }
+      function stToUV(s) { return s >= 0.5 ? (4 * s * s - 1) / 3 : (1 - 4 * (1 - s) * (1 - s)) / 3; }
+
+      function stToXYZ(f, s, t) { return normalize(uvToXYZ(f, stToUV(s), stToUV(t))); }
+
+      function key(f, L, i, j) { return f + '/' + L + '/' + i + '/' + j; }
+
+      function parse(k) {
+        var p = k.split('/');
+        return { f: +p[0], L: +p[1], i: +p[2], j: +p[3] };
+      }
+
+      function cellAt(lng, lat, L) {
+        var p = llToXYZ(lng, lat);
+        var f = faceOf(p);
+        var uv = xyzToUV(f, p);
+        var n = Math.pow(2, L);
+        var i = clamp(Math.floor(uvToST(uv[0]) * n), 0, n - 1);
+        var j = clamp(Math.floor(uvToST(uv[1]) * n), 0, n - 1);
+        return key(f, L, i, j);
+      }
+
+      function corners(c) {
+        var n = Math.pow(2, c.L);
+        var s0 = c.i / n, s1 = (c.i + 1) / n, t0 = c.j / n, t1 = (c.j + 1) / n;
+        return [[s0, t0], [s1, t0], [s1, t1], [s0, t1]];
+      }
+
+      function ring(k) {
+        var c = parse(k);
+        var cs = corners(c);
+        var segs = clamp(Math.ceil(90 / Math.pow(2, c.L)), 1, 24);
+        var out = [];
+        for (var e = 0; e < 4; e++) {
+          var a = cs[e], b = cs[(e + 1) % 4];
+          for (var m = 0; m < segs; m++) {
+            var t = m / segs;
+            out.push(xyzToLL(stToXYZ(c.f, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)));
+          }
+        }
+        return out;
+      }
+
+      function area(k) {
+        var c = parse(k);
+        var p = corners(c).map(function (st) { return stToXYZ(c.f, st[0], st[1]); });
+        return (triArea(p[0], p[1], p[2]) + triArea(p[0], p[2], p[3])) * EARTH_R * EARTH_R;
+      }
+
+      function parent(k, r) {
+        var c = parse(k);
+        var sh = c.L - r;
+        return key(c.f, r, Math.floor(c.i / Math.pow(2, sh)), Math.floor(c.j / Math.pow(2, sh)));
+      }
+
+      function children(k) {
+        var c = parse(k);
+        return [
+          key(c.f, c.L + 1, 2 * c.i, 2 * c.j),
+          key(c.f, c.L + 1, 2 * c.i + 1, 2 * c.j),
+          key(c.f, c.L + 1, 2 * c.i + 1, 2 * c.j + 1),
+          key(c.f, c.L + 1, 2 * c.i, 2 * c.j + 1)
+        ];
+      }
+
+      // Hilbert curve traversal (same ordering as Google's S2 cell IDs).
+      var HMAP = {
+        a: [[0, 'd'], [1, 'a'], [3, 'b'], [2, 'a']],
+        b: [[2, 'b'], [1, 'b'], [3, 'a'], [0, 'c']],
+        c: [[2, 'c'], [3, 'd'], [1, 'c'], [0, 'b']],
+        d: [[0, 'a'], [3, 'c'], [1, 'd'], [2, 'd']]
+      };
+
+      function hilbertDigits(c) {
+        var sq = (c.f % 2) ? 'd' : 'a';
+        var out = [];
+        for (var b = c.L - 1; b >= 0; b--) {
+          var qx = (c.i >> b) & 1, qy = (c.j >> b) & 1;
+          var t = HMAP[sq][qx * 2 + qy];
+          out.push(t[0]);
+          sq = t[1];
+        }
+        return out;
+      }
+
+      function token(k) {
+        var c = parse(k);
+        var id = BigInt(c.f);
+        hilbertDigits(c).forEach(function (d) { id = (id << 2n) | BigInt(d); });
+        id = (id << 1n) | 1n;
+        id = id << BigInt(60 - 2 * c.L);
+        return id.toString(16).padStart(16, '0').replace(/0+$/, '');
+      }
+
+      function quadKey(k) {
+        var c = parse(k);
+        return c.f + '/' + hilbertDigits(c).join('');
+      }
+
+      return {
+        cellAt: cellAt, ring: ring, area: area, parent: parent, children: children,
+        token: token, quadKey: quadKey, parse: parse
+      };
+    })();
+    // ---- S2 END ----
+
+    // ---- Grid adapters: a common interface over S2, H3, and A5 ----
+    var a5Ids = new Map();
+    function a5Key(big) { var k = A5.u64ToHex(big); a5Ids.set(k, big); return k; }
+    function a5Big(k) { return a5Ids.has(k) ? a5Ids.get(k) : A5.hexToU64(k); }
+
+    var GRIDS = {
+      s2: {
+        name: 'S2', color: '#60a5fa', maxRes: 30, resWord: 'level', childCount: 4,
+        avgArea: function (r) { return EARTH_AREA / (6 * Math.pow(4, r)); },
+        cellAt: S2.cellAt,
+        ring: S2.ring,
+        area: S2.area,
+        parent: S2.parent,
+        children: S2.children,
+        res: function (k) { return S2.parse(k).L; },
+        label: function (k) { return S2.token(k); },
+        detail: function (k) {
+          var qk = S2.quadKey(k);
+          return 'token ' + S2.token(k) + '<br>quadtree path ' + qk;
+        },
+        note: 'Every child is cut along its parent\'s own edges, so the descendants tile the parent exactly at every depth. ' +
+              'The quadtree path above shows why rollups are trivial: the parent is the same path with the last digit dropped.'
+      },
+      h3: {
+        name: 'H3', color: '#fbbf24', maxRes: 15, resWord: 'res', childCount: 7,
+        avgArea: function (r) { return h3.getHexagonAreaAvg(r, 'm2'); },
+        cellAt: function (lng, lat, r) { return h3.latLngToCell(lat, lng, r); },
+        ring: function (k) { return densifyGC(stripClosing(h3.cellToBoundary(k, true)), 1); },
+        area: function (k) { return h3.cellArea(k, 'm2'); },
+        parent: function (k, r) { return h3.cellToParent(k, r); },
+        children: function (k) { return h3.cellToChildren(k, h3.getResolution(k) + 1); },
+        res: function (k) { return h3.getResolution(k); },
+        label: function (k) { return k + (h3.isPentagon(k) ? ' (pentagon)' : ''); },
+        detail: function (k) { return k + (h3.isPentagon(k) ? ' &middot; <span class="c-h3">pentagon</span>' : ''); },
+        note: 'Seven hexagons can\'t tile a larger hexagon. Each generation is rotated about 19&deg; and only approximates its parent, ' +
+              'so roughly 7% of a child\'s area lies outside its logical parent. At deeper levels the outline frays into the fractal "Gosper island" shape.'
+      },
+      a5: {
+        name: 'A5', color: '#4ade80', maxRes: 30, resWord: 'res', childCount: 4,
+        avgArea: function (r) { return A5.cellArea(r); },
+        cellAt: function (lng, lat, r) { return a5Key(A5.lonLatToCell([lng, lat], r)); },
+        ring: function (k) { return stripClosing(A5.cellToBoundary(a5Big(k))); },
+        area: function (k) { return A5.cellArea(A5.getResolution(a5Big(k))); },
+        parent: function (k, r) { return a5Key(A5.cellToParent(a5Big(k), r)); },
+        children: function (k) { return A5.cellToChildren(a5Big(k)).map(a5Key); },
+        res: function (k) { return A5.getResolution(a5Big(k)); },
+        label: function (k) { return k; },
+        detail: function (k) { return k; },
+        note: 'A5\'s hierarchy is, in its own docs\' words, "a logical grouping rather than an exact geometric containment." ' +
+              'Pentagons can\'t split into four smaller copies of themselves, so on average only about 63% of a child\'s area lies inside its parent. ' +
+              'A5 offers cellToSupercell and cellToSubcells for spatial lookups by cell center, but those are not an exact tiling either.'
+      }
+    };
+
+    var GRID_KEYS = ['s2', 'h3', 'a5'];
+    var TARGET_PX = 90;
+    // The overlay draws three meshes at once, so it uses much larger cells to stay readable.
+    var TARGET_PX_ALL = 180;
+
+    // ---- State + URL hash ----
+    function parseHash() {
+      var params = {};
+      window.location.hash.substring(1).split('&').forEach(function (part) {
+        var kv = part.split('=');
+        if (kv[0] && kv[1] !== undefined) params[kv[0]] = decodeURIComponent(kv[1]);
+      });
+      return params;
+    }
+
+    var hp = parseHash();
+    var state = {
+      grid: ['s2', 'h3', 'a5', 'all'].indexOf(hp.g) >= 0 ? hp.g : 's2',
+      offset: isFinite(parseInt(hp.off, 10)) ? clamp(parseInt(hp.off, 10), -3, 3) : 0,
+      area: hp.area === '1',
+      globe: hp.globe === '1',
+      basemap: hp.bm === 'imagery' ? 'imagery' : 'dark',
+      inspect: null,
+      depth: 2
+    };
+
+    var initCenter = [
+      isFinite(parseFloat(hp.lng)) ? parseFloat(hp.lng) : -122.33,
+      isFinite(parseFloat(hp.lat)) ? parseFloat(hp.lat) : 47.61
+    ];
+    var initZoom = isFinite(parseFloat(hp.z)) ? parseFloat(hp.z) : 9;
+
+    function updateHash() {
+      var c = map.getCenter();
+      var parts = [
+        'lng=' + c.lng.toFixed(4), 'lat=' + c.lat.toFixed(4), 'z=' + map.getZoom().toFixed(2),
+        'g=' + state.grid
+      ];
+      if (state.offset) parts.push('off=' + state.offset);
+      if (state.area) parts.push('area=1');
+      if (state.globe) parts.push('globe=1');
+      if (state.basemap !== 'dark') parts.push('bm=' + state.basemap);
+      history.replaceState(null, '', '#' + parts.join('&'));
+    }
+
+    function activeGrids() { return state.grid === 'all' ? GRID_KEYS : [state.grid]; }
+
+    // ---- Map ----
+    var BASEMAPS = {
+      dark: {
+        tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
+        maxzoom: 16
+      },
+      imagery: {
+        tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+        maxzoom: 19
+      }
+    };
+
+    var map = new maplibregl.Map({
+      container: 'map',
+      style: {
+        version: 8,
+        sources: {
+          dark: { type: 'raster', tiles: BASEMAPS.dark.tiles, tileSize: 256, maxzoom: BASEMAPS.dark.maxzoom },
+          imagery: { type: 'raster', tiles: BASEMAPS.imagery.tiles, tileSize: 256, maxzoom: BASEMAPS.imagery.maxzoom }
+        },
+        layers: [
+          { id: 'bg', type: 'background', paint: { 'background-color': '#0f172a' } },
+          { id: 'dark', type: 'raster', source: 'dark', layout: { visibility: state.basemap === 'dark' ? 'visible' : 'none' } },
+          { id: 'imagery', type: 'raster', source: 'imagery', layout: { visibility: state.basemap === 'imagery' ? 'visible' : 'none' },
+            paint: { 'raster-brightness-max': 0.75 } }
+        ]
+      },
+      center: initCenter,
+      zoom: initZoom,
+      maxZoom: 22,
+      attributionControl: false
+    });
+
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+
+    function isGlobe() { return state.globe; }
+
+    function metersPerPixel() {
+      var lat = clamp(map.getCenter().lat, -80, 80);
+      return 40075016.686 * Math.cos(lat * D2R) / (512 * Math.pow(2, map.getZoom()));
+    }
+
+    function currentRes(gk) {
+      var g = GRIDS[gk];
+      var px = state.grid === 'all' ? TARGET_PX_ALL : TARGET_PX;
+      var target = Math.pow(px * metersPerPixel(), 2);
+      var best = 0, bestErr = Infinity;
+      for (var r = 0; r <= g.maxRes; r++) {
+        var err = Math.abs(Math.log(g.avgArea(r) / target));
+        if (err < bestErr) { bestErr = err; best = r; }
+      }
+      return clamp(best + state.offset, 0, g.maxRes);
+    }
+
+    // ---- Area coloring ----
+    var SMALL = [59, 130, 246], MID = [148, 163, 184], LARGE = [239, 68, 68];
+    function areaColor(ratio) {
+      var t = clamp(Math.log(ratio) / Math.log(1.6), -1, 1);
+      var b = t < 0 ? SMALL : LARGE, u = Math.abs(t);
+      var c = [0, 1, 2].map(function (i) { return Math.round(MID[i] + (b[i] - MID[i]) * u); });
+      return 'rgb(' + c.join(',') + ')';
+    }
+
+    // ---- Viewport covering by screen sampling ----
+    var ringCache = { s2: new Map(), h3: new Map(), a5: new Map() };
+
+    function cachedRing(gk, k) {
+      var cache = ringCache[gk];
+      var r = cache.get(k);
+      if (!r) {
+        if (cache.size > 30000) cache.clear();
+        r = GRIDS[gk].ring(k);
+        cache.set(k, r);
+      }
+      return r;
+    }
+
+    function coverViewport(gk, res) {
+      var g = GRIDS[gk];
+      var canvas = map.getCanvas();
+      var W = canvas.clientWidth, H = canvas.clientHeight;
+      var cellPx = Math.sqrt(g.avgArea(res)) / metersPerPixel();
+      var step = clamp(cellPx * 0.3, 5, 28);
+      while ((W / step) * (H / step) > 30000) step *= 1.25;
+      var found = new Map();
+      var globe = isGlobe();
+      for (var y = 0; y <= H + step; y += step) {
+        for (var x = 0; x <= W + step; x += step) {
+          var px = Math.min(x, W), py = Math.min(y, H);
+          var ll = map.unproject([px, py]);
+          if (globe) {
+            var back = map.project(ll);
+            if (Math.hypot(back.x - px, back.y - py) > 2) continue;
+          }
+          if (Math.abs(ll.lat) > 89.999) continue;
+          var n = wrapLng(ll.lng);
+          var k = g.cellAt(n, ll.lat, res);
+          if (!found.has(k)) found.set(k, n);
+        }
+      }
+      return found;
+    }
+
+    function cellFeature(gk, k, refLng, props) {
+      return {
+        type: 'Feature',
+        properties: props || {},
+        geometry: { type: 'Polygon', coordinates: [toPolygonRing(cachedRing(gk, k), refLng)] }
+      };
+    }
+
+    function renderGrids() {
+      var active = activeGrids();
+      GRID_KEYS.forEach(function (gk) {
+        var src = map.getSource('grid-' + gk);
+        if (!src) return;
+        if (active.indexOf(gk) < 0) {
+          src.setData({ type: 'FeatureCollection', features: [] });
+          return;
+        }
+        var g = GRIDS[gk];
+        var res = currentRes(gk);
+        var avg = g.avgArea(res);
+        var cells = coverViewport(gk, res);
+        var feats = [];
+        cells.forEach(function (refLng, k) {
+          var props = {};
+          if (state.area) props.fc = areaColor(g.area(k) / avg);
+          feats.push(cellFeature(gk, k, refLng, props));
+        });
+        src.setData({ type: 'FeatureCollection', features: feats });
+      });
+      renderResList();
+    }
+
+    function renderResList() {
+      document.getElementById('res-list').innerHTML = activeGrids().map(function (gk) {
+        var g = GRIDS[gk];
+        var r = currentRes(gk);
+        return '<span style="color:' + g.color + '">' + g.name + '</span> ' + g.resWord + ' ' + r +
+          ' <span class="c-muted">&middot; ' + fmtArea(g.avgArea(r)) + '</span>';
+      }).join('<br>');
+      document.getElementById('res-offset').textContent =
+        state.offset === 0 ? 'Auto' : 'Auto ' + (state.offset > 0 ? '+' : '−') + Math.abs(state.offset);
+    }
+
+    function fmtArea(m2) {
+      if (m2 >= 1e6) {
+        var km = m2 / 1e6;
+        return (km >= 100 ? Math.round(km).toLocaleString() : km.toPrecision(3)) + ' km²';
+      }
+      if (m2 >= 1) return (m2 >= 100 ? Math.round(m2).toLocaleString() : m2.toPrecision(3)) + ' m²';
+      if (m2 >= 1e-4) return (m2 * 1e4).toPrecision(3) + ' cm²';
+      return (m2 * 1e6).toPrecision(3) + ' mm²';
+    }
+
+    // ---- Inspector ----
+    function inspectAt(lng, lat, gk) {
+      var g = GRIDS[gk];
+      var res = Math.min(currentRes(gk), g.maxRes - state.depth);
+      var n = wrapLng(lng);
+      state.inspect = { grid: gk, lng: n, lat: lat, res: res, parent: g.cellAt(n, lat, res) };
+      renderInspect();
+    }
+
+    var statToken = 0;
+
+    function renderInspect() {
+      var panel = document.getElementById('inspector');
+      var src = map.getSource('inspect');
+      if (!state.inspect) {
+        panel.style.display = 'none';
+        if (src) src.setData({ type: 'FeatureCollection', features: [] });
+        return;
+      }
+      var ins = state.inspect;
+      var g = GRIDS[ins.grid];
+      var depth = Math.min(state.depth, g.maxRes - ins.res);
+      var levels = [[ins.parent]];
+      for (var d = 1; d <= depth; d++) {
+        var next = [];
+        levels[d - 1].forEach(function (k) { next = next.concat(g.children(k)); });
+        levels.push(next);
+      }
+
+      var feats = [];
+      for (var lv = depth; lv >= 1; lv--) {
+        levels[lv].forEach(function (k) {
+          feats.push(cellFeature(ins.grid, k, ins.lng, { kind: 'desc', lvl: lv, deepest: lv === depth ? 1 : 0, color: g.color }));
+        });
+      }
+      feats.push(cellFeature(ins.grid, ins.parent, ins.lng, { kind: 'parent', color: g.color }));
+      if (src) src.setData({ type: 'FeatureCollection', features: feats });
+
+      panel.style.display = 'block';
+      var title = document.getElementById('insp-title');
+      title.innerHTML = g.name + ' ' + g.resWord + ' ' + ins.res + ' cell';
+      title.style.color = g.color;
+      document.getElementById('insp-id').innerHTML = g.detail(ins.parent) +
+        '<br>' + fmtArea(g.area(ins.parent)) + ' &middot; ' + g.childCount + ' children per cell';
+      document.querySelectorAll('#insp-seg button').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.g === ins.grid);
+      });
+      document.querySelectorAll('.depth-btn').forEach(function (b) {
+        b.classList.toggle('active', +b.dataset.d === state.depth);
+      });
+      document.getElementById('insp-note').innerHTML = g.note;
+
+      setMeter('m1', null, g.color);
+      setMeter('m2', null, g.color);
+      var token = ++statToken;
+      setTimeout(function () {
+        if (token !== statToken) return;
+        var s = overlapStats(ins, depth, levels[depth]);
+        setMeter('m1', s.inside, g.color);
+        setMeter('m2', s.covered, g.color);
+      }, 30);
+    }
+
+    function setMeter(id, frac, color) {
+      document.getElementById(id + '-val').textContent = frac == null ? '...' : (frac >= 0.9995 ? '100%' : (frac * 100).toFixed(1) + '%');
+      var fill = document.getElementById(id + '-fill');
+      fill.style.width = frac == null ? '0%' : (frac * 100).toFixed(1) + '%';
+      fill.style.background = color;
+    }
+
+    // Monte Carlo overlap estimate: sample area-uniform points around the parent and
+    // compare "falls in the parent cell" with "falls in one of the parent's descendants".
+    function overlapStats(ins, depth, deepest) {
+      var g = GRIDS[ins.grid];
+      var rings = deepest.map(function (k) { return toPolygonRing(cachedRing(ins.grid, k), ins.lng); });
+      rings.push(toPolygonRing(cachedRing(ins.grid, ins.parent), ins.lng));
+      var lo = Infinity, hi = -Infinity, s0 = Infinity, s1 = -Infinity;
+      rings.forEach(function (r) {
+        r.forEach(function (p) {
+          lo = Math.min(lo, p[0]); hi = Math.max(hi, p[0]);
+          var s = Math.sin(clamp(p[1], -90, 90) * D2R);
+          s0 = Math.min(s0, s); s1 = Math.max(s1, s);
+        });
+      });
+      var N = ins.grid === 'a5' ? 4000 : 6000;
+      var both = 0, inD = 0, inP = 0;
+      var seed = 12345;
+      function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+      for (var k = 0; k < N; k++) {
+        var lng = wrapLng(lo + (hi - lo) * rand());
+        var lat = Math.asin(clamp(s0 + (s1 - s0) * rand(), -1, 1)) * R2D;
+        var p = g.cellAt(lng, lat, ins.res) === ins.parent;
+        var leaf = g.cellAt(lng, lat, ins.res + depth);
+        var d = g.parent(leaf, ins.res) === ins.parent;
+        if (p) inP++;
+        if (d) inD++;
+        if (p && d) both++;
+      }
+      return { inside: inD ? both / inD : 0, covered: inP ? both / inP : 0 };
+    }
+
+    // ---- Hover readout ----
+    function updateHover(lng, lat) {
+      var n = wrapLng(lng);
+      var active = activeGrids();
+      GRID_KEYS.forEach(function (gk) {
+        var el = document.getElementById('stat-' + gk);
+        if (active.indexOf(gk) < 0) { el.style.display = 'none'; return; }
+        el.style.display = '';
+        var g = GRIDS[gk];
+        var r = currentRes(gk);
+        var k = g.cellAt(n, lat, r);
+        document.getElementById('v-' + gk).textContent = g.label(k);
+        var ratio = g.area(k) / g.avgArea(r);
+        document.getElementById('v-' + gk + '-sub').textContent =
+          g.resWord + ' ' + r + ' · ' + fmtArea(g.area(k)) + ' · ' + ratio.toFixed(2) + '× avg';
+      });
+      document.getElementById('v-pos').textContent = lat.toFixed(4) + ', ' + n.toFixed(4);
+    }
+
+    // ---- Layers ----
+    map.on('load', function () {
+      GRID_KEYS.forEach(function (gk) {
+        map.addSource('grid-' + gk, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        map.addLayer({
+          id: 'grid-' + gk + '-fill', type: 'fill', source: 'grid-' + gk,
+          paint: { 'fill-color': ['coalesce', ['get', 'fc'], '#000'], 'fill-opacity': ['case', ['has', 'fc'], 0.42, 0] }
+        });
+      });
+      GRID_KEYS.forEach(function (gk) {
+        map.addLayer({
+          id: 'grid-' + gk + '-line', type: 'line', source: 'grid-' + gk,
+          paint: { 'line-color': GRIDS[gk].color, 'line-width': 1.3, 'line-opacity': 0.85 }
+        });
+      });
+
+      map.addSource('inspect', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addLayer({
+        id: 'inspect-fill', type: 'fill', source: 'inspect',
+        filter: ['==', ['get', 'deepest'], 1],
+        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.28 }
+      });
+      map.addLayer({
+        id: 'inspect-desc', type: 'line', source: 'inspect',
+        filter: ['==', ['get', 'kind'], 'desc'],
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': ['match', ['get', 'lvl'], 1, 2.4, 2, 1.4, 0.9],
+          'line-opacity': 1
+        }
+      });
+      map.addLayer({
+        id: 'inspect-parent-casing', type: 'line', source: 'inspect',
+        filter: ['==', ['get', 'kind'], 'parent'],
+        paint: { 'line-color': '#0f172a', 'line-width': 6, 'line-opacity': 0.7 }
+      });
+      map.addLayer({
+        id: 'inspect-parent', type: 'line', source: 'inspect',
+        filter: ['==', ['get', 'kind'], 'parent'],
+        paint: { 'line-color': '#f8fafc', 'line-width': 3 }
+      });
+
+      if (state.globe) map.setProjection({ type: 'globe' });
+      syncControls();
+      renderGrids();
+      var c0 = map.getCenter();
+      updateHover(c0.lng, c0.lat);
+    });
+
+    var renderTimer = null;
+    function scheduleRender() {
+      if (renderTimer) return;
+      renderTimer = setTimeout(function () { renderTimer = null; renderGrids(); }, 120);
+    }
+
+    map.on('move', scheduleRender);
+    map.on('moveend', function () { renderGrids(); updateHash(); });
+
+    map.on('mousemove', function (e) { updateHover(e.lngLat.lng, e.lngLat.lat); });
+
+    map.on('click', function (e) {
+      var gk = state.grid === 'all' ? (state.inspect ? state.inspect.grid : 's2') : state.grid;
+      inspectAt(e.lngLat.lng, e.lngLat.lat, gk);
+    });
+
+    // ---- Controls ----
+    function syncControls() {
+      document.querySelectorAll('#grid-seg button').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.g === state.grid);
+      });
+      document.getElementById('area-toggle').checked = state.area;
+      document.getElementById('area-legend').classList.toggle('show', state.area);
+      document.getElementById('globe-toggle').checked = state.globe;
+      document.getElementById('basemap-select').value = state.basemap;
+      GRID_KEYS.forEach(function (gk) {
+        var all = state.grid === 'all';
+        if (map.getLayer('grid-' + gk + '-line')) {
+          map.setPaintProperty('grid-' + gk + '-line', 'line-width', all ? 1.1 : 1.3);
+          map.setPaintProperty('grid-' + gk + '-line', 'line-opacity', all ? 0.7 : 0.85);
+        }
+      });
+      renderResList();
+    }
+
+    function setGrid(g) {
+      state.grid = g;
+      if (state.inspect && g !== 'all' && state.inspect.grid !== g) {
+        inspectAt(state.inspect.lng, state.inspect.lat, g);
+      }
+      syncControls();
+      renderGrids();
+      var c0 = map.getCenter();
+      updateHover(c0.lng, c0.lat);
+      updateHash();
+    }
+
+    document.querySelectorAll('#grid-seg button').forEach(function (b) {
+      b.addEventListener('click', function () { setGrid(b.dataset.g); });
+    });
+
+    document.getElementById('res-minus').addEventListener('click', function () {
+      state.offset = clamp(state.offset - 1, -3, 3); renderGrids(); updateHash();
+    });
+    document.getElementById('res-plus').addEventListener('click', function () {
+      state.offset = clamp(state.offset + 1, -3, 3); renderGrids(); updateHash();
+    });
+
+    function setArea(on) {
+      state.area = on;
+      syncControls();
+      renderGrids();
+      updateHash();
+    }
+
+    document.getElementById('area-toggle').addEventListener('change', function (e) { setArea(e.target.checked); });
+
+    document.getElementById('globe-toggle').addEventListener('change', function (e) {
+      state.globe = e.target.checked;
+      map.setProjection({ type: state.globe ? 'globe' : 'mercator' });
+      renderGrids();
+      updateHash();
+    });
+
+    document.getElementById('basemap-select').addEventListener('change', function (e) {
+      state.basemap = e.target.value;
+      map.setLayoutProperty('dark', 'visibility', state.basemap === 'dark' ? 'visible' : 'none');
+      map.setLayoutProperty('imagery', 'visibility', state.basemap === 'imagery' ? 'visible' : 'none');
+      updateHash();
+    });
+
+    document.querySelectorAll('#insp-seg button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!state.inspect) return;
+        inspectAt(state.inspect.lng, state.inspect.lat, b.dataset.g);
+      });
+    });
+
+    document.querySelectorAll('.depth-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.depth = +b.dataset.d;
+        if (state.inspect) inspectAt(state.inspect.lng, state.inspect.lat, state.inspect.grid);
+      });
+    });
+
+    document.getElementById('insp-close').addEventListener('click', function () {
+      state.inspect = null;
+      renderInspect();
+    });
+
+    var headerBody = document.getElementById('header-body');
+    var toggleHeader = document.getElementById('toggle-header');
+    function setHeaderCollapsed(c) {
+      headerBody.classList.toggle('collapsed', c);
+      toggleHeader.innerHTML = c ? '+' : '&minus;';
+      toggleHeader.title = c ? 'Expand' : 'Collapse';
+    }
+    toggleHeader.addEventListener('click', function () {
+      setHeaderCollapsed(!headerBody.classList.contains('collapsed'));
+    });
+    if (window.innerWidth <= 640) setHeaderCollapsed(true);
+
+    // ---- Tour ----
+    var SEATTLE = [-122.335, 47.608];
+    var PENTAGON = (function () {
+      var ll = h3.cellToLatLng(h3.getPentagons(0)[0]);
+      return [ll[1], ll[0]];
+    })();
+
+    var TOUR = [
+      {
+        title: 'Three grids, one globe',
+        body: '<p>A discrete global grid cuts the Earth into cells with integer IDs, so unrelated datasets can be joined by cell ID instead of by geometry.</p>' +
+              '<ul>' +
+              '<li><strong class="c-s2">S2</strong> inflates a cube onto the sphere and splits it into quads.</li>' +
+              '<li><strong class="c-h3">H3</strong> inflates an icosahedron and splits it into hexagons.</li>' +
+              '<li><strong class="c-a5">A5</strong> inflates a dodecahedron and splits it into pentagons.</li>' +
+              '</ul>' +
+              '<p>Each grid here picks the resolution whose average cell is closest to the same on-screen size, so the shapes can be compared directly.</p>',
+        view: { center: SEATTLE, zoom: 9 }, grid: 'all', area: false, inspect: null
+      },
+      {
+        title: 'S2: a cube inflated onto the sphere',
+        body: '<p>S2 projects the six faces of a cube onto the sphere, then splits each face as a quadtree: every cell has exactly 4 children, for 31 levels down to under 1 cm&sup2;.</p>' +
+              '<p>Cell IDs follow a Hilbert curve, so nearby cells usually have nearby 64-bit IDs and a region becomes a handful of ID ranges. That makes S2 a natural fit for database indexes (BigQuery and MongoDB both use it).</p>',
+        view: { center: [10, 25], zoom: 1.4 }, grid: 's2', area: false, inspect: null
+      },
+      {
+        title: 'S2 nests exactly',
+        body: '<p>The white outline is one S2 cell, filled with two generations of its descendants. Each split cuts a cell along lines that are already its edges, so the children tile the parent <em>exactly</em>, at every depth.</p>' +
+              '<p>This is called a <em>congruent</em> hierarchy. A parent ID is its child ID with the last quadtree digit dropped, and summing level 14 counts into level 13, then 12, gives exactly the same totals as re-binning the raw points. Try the depth buttons: both meters stay at 100%.</p>',
+        view: { center: SEATTLE, zoom: 10 }, grid: 's2', area: false, inspect: { at: SEATTLE, grid: 's2', depth: 2 }
+      },
+      {
+        title: 'The cost: S2 cells are not equal or square',
+        body: '<p>Inflating a cube stretches its middle and squeezes its corners. This view is centered on a cube corner, where cells are smallest and most skewed. Across the globe, the largest S2 cell at a level has about 2&times; the area of the smallest.</p>' +
+              '<p>Cells have 4 edge neighbors and 4 corner neighbors at different distances, and the grid has visible seams along the cube edges. Area coloring is on: blue is smaller than average, red is larger.</p>',
+        view: { center: [45, 35.26], zoom: 2.3 }, grid: 's2', area: true, inspect: null
+      },
+      {
+        title: 'H3: hexagons and their neighbors',
+        body: '<p>H3 projects an icosahedron onto the sphere and tiles it with hexagons. Every hexagon has 6 neighbors, all sharing an edge and all the same distance away. That makes rings, smoothing, flows, and movement analysis simple and unbiased by direction.</p>' +
+              '<p>It has 16 resolutions (down to about 1 m&sup2;) and the largest ecosystem of the three. Uber built it for dispatch and pricing.</p>',
+        view: { center: SEATTLE, zoom: 10 }, grid: 'h3', area: false, inspect: null
+      },
+      {
+        title: 'H3 does not nest',
+        body: '<p>Seven hexagons cannot tile a larger hexagon. H3 picks 7 children (aperture 7), rotated about 19&deg; each level, that only <em>approximate</em> the parent. Roughly 7% of a child\'s area falls outside its logical parent, and deeper descendants fray into a fractal outline.</p>' +
+              '<p>So <code>cellToParent</code> is an ID operation, not a containment guarantee: the parent of a point\'s fine cell is not always the coarse cell that contains the point. To aggregate H3 data at several resolutions, re-bin the raw data at each resolution rather than rolling children into parents.</p>',
+        view: { center: SEATTLE, zoom: 10 }, grid: 'h3', area: false, inspect: { at: SEATTLE, grid: 'h3', depth: 2 }
+      },
+      {
+        title: 'H3\'s twelve pentagons',
+        body: '<p>Think of a soccer ball: 20 hexagons and 12 pentagons. Hexagons alone can\'t close a sphere, and any closed ball of hexagons needs exactly 12 pentagons. That\'s a consequence of Euler\'s formula, not a design choice.</p>' +
+              '<p>H3 is the same ball at every resolution: 12 pentagons, centered on the icosahedron\'s vertices just like the ball\'s pentagon patches. Most sit in the ocean; this one is just off the coast of Norway.</p>' +
+              '<p>Pentagons have 5 neighbors, so code that walks the grid must handle them. With area coloring on you can also see that H3 cell area varies, by about 2&times; across the globe at one resolution.</p>',
+        view: { center: PENTAGON, zoom: 6.5 }, grid: 'h3', area: true, inspect: null, inspectPentagon: true
+      },
+      {
+        title: 'A5: pentagons of exactly equal area',
+        body: '<p>A5 starts from a dodecahedron: 12 cells at res 0, 60 at res 1, then 4 children per cell for 31 levels. An equal-area projection makes every cell at a resolution <em>exactly</em> the same area, so with area coloring on, every cell is the same gray.</p>' +
+              '<p>Counts and densities are directly comparable at any latitude without area correction. IDs are 64-bit and follow a space-filling curve. It is the newest of the three; v1.0 froze the ID format in 2026.</p>',
+        view: { center: [10, 25], zoom: 1.4 }, grid: 'a5', area: true, inspect: null
+      },
+      {
+        title: 'A5\'s hierarchy is logical, not geometric',
+        body: '<p>A5 groups 4 children under each parent, but these pentagons can\'t split into 4 smaller copies of themselves. The A5 docs call the hierarchy "a logical grouping rather than an exact geometric containment."</p>' +
+              '<p>On average only about 63% of a child\'s area lies inside its parent, so rolling A5 children into parents moves a lot of data across cell boundaries. Of the three, A5\'s hierarchy is the furthest from congruent.</p>',
+        view: { center: SEATTLE, zoom: 10 }, grid: 'a5', area: false, inspect: { at: SEATTLE, grid: 'a5', depth: 1 }
+      },
+      {
+        title: 'Choosing a grid',
+        body: '<ul>' +
+              '<li><strong class="c-s2">S2</strong> when the hierarchy has to be exact: multi-resolution tiling, level-by-level rollups, polygon coverings, and range scans over IDs. It is the only one of the three with a congruent hierarchy.</li>' +
+              '<li><strong class="c-h3">H3</strong> when neighbors matter: k-rings, smoothing, flows, and movement, plus the most mature tooling.</li>' +
+              '<li><strong class="c-a5">A5</strong> when cells must be statistically comparable: counts, densities, and sampling across latitudes with no area bias.</li>' +
+              '</ul><p>A common pattern is to store data in S2 for its hierarchy and convert to H3 or A5 for analysis that needs their properties.</p>',
+        view: { center: SEATTLE, zoom: 9 }, grid: 'all', area: false, inspect: null
+      }
+    ];
+
+    var tourIdx = -1;
+
+    function showTourStep(i) {
+      tourIdx = i;
+      var s = TOUR[i];
+      document.getElementById('tour-popup').style.display = 'block';
+      document.getElementById('tour-step').textContent = 'Step ' + (i + 1) + ' of ' + TOUR.length;
+      document.getElementById('tour-title').textContent = s.title;
+      document.getElementById('tour-body').innerHTML = s.body;
+      document.getElementById('tour-prev').style.visibility = i === 0 ? 'hidden' : 'visible';
+      document.getElementById('tour-next').textContent = i === TOUR.length - 1 ? 'Finish' : 'Next';
+
+      state.grid = s.grid;
+      state.area = s.area;
+      state.offset = 0;
+      state.inspect = null;
+      renderInspect();
+      syncControls();
+
+      map.flyTo({ center: s.view.center, zoom: s.view.zoom, duration: 1800, essential: true });
+      map.once('moveend', function () {
+        if (tourIdx !== i) return;
+        updateHover(s.view.center[0], s.view.center[1]);
+        if (s.inspect) {
+          state.depth = s.inspect.depth;
+          inspectAt(s.inspect.at[0], s.inspect.at[1], s.inspect.grid);
+        } else if (s.inspectPentagon) {
+          state.depth = 1;
+          inspectAt(PENTAGON[0], PENTAGON[1], 'h3');
+        }
+      });
+    }
+
+    function endTour() {
+      tourIdx = -1;
+      document.getElementById('tour-popup').style.display = 'none';
+    }
+
+    document.getElementById('tour-btn').addEventListener('click', function () { showTourStep(0); });
+    document.getElementById('tour-next').addEventListener('click', function () {
+      if (tourIdx >= TOUR.length - 1) endTour(); else showTourStep(tourIdx + 1);
+    });
+    document.getElementById('tour-prev').addEventListener('click', function () {
+      if (tourIdx > 0) showTourStep(tourIdx - 1);
+    });
+    document.getElementById('tour-end').addEventListener('click', endTour);
+
+    syncControls();
+  </script>
+</body>
+</html>
