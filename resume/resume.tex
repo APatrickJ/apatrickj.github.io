@@ -104,8 +104,8 @@ Software engineer with nearly two decades of experience. Primary experience incl
   \item Pioneered the software engineering practice on the \href{https://allenai.org/olmoearth}{OlmoEarth} team. OlmoEarth is an end-to-end platform for scalable planetary intelligence that turns Earth data into decision-ready insights. Work includes distributed data pipelines, STAC-based satellite imagery services, and geospatial ML infrastructure.
     \begin{itemize}
       \item Technical lead for OlmoEarth Studio, where users annotate data, train models, and run inference.
-      \item Led design and implementation for computing \href{https://allenai.org/blog/olmoearth-embeddings}{custom geospatial embeddings}.
-      \item Architected a dataset acquisition service with a unified metadata index across multiple satellite data providers, replacing external API dependencies to improve reliability, performance, and multi-source data access.
+      \item Led design and implementation of geospatial embeddings, from \href{https://allenai.org/blog/olmoearth-embeddings}{custom embeddings} computed in Studio to the \href{https://allenai.org/blog/olmoearth-v1-3}{OlmoEarth v1.3 global embeddings}: open 10\,m embeddings of the entire planet for every year from 2017 to 2025, readable directly from object storage and explorable in the browser.
+      \item Architected a dataset acquisition service with a unified imagery index across Sentinel-1, Sentinel-2, Landsat, and NISAR, plus dynamic tile rendering from COG and HDF5 sources. It prepares data for every platform job, including continent-scale runs, replacing error-prone and rate-limited public STAC queries.
     \end{itemize}
   \item First author on research into high-resolution live fuel moisture content (LFMC) maps for wildfire risk using multimodal earth observation data. Accepted at TerraBytes 2025 and published in PMLR.
   \item Built AI tools for \href{https://allenai.org/wildlands}{wildfire resiliency} from the ground up and drove partnerships with research and government collaborators.
